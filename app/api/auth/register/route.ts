@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createSessionToken, getSessionCookieOptions } from '@/lib/session';
+import { createSessionToken, getSessionCookieOptions, isHttpsRequest } from '@/lib/session';
 import { createUser, DuplicateEmailError } from '@/lib/userStore';
 
 export const dynamic = 'force-dynamic';
@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
     const user = await createUser({ name, email, password });
     const token = await createSessionToken(user);
     const response = NextResponse.json({ user }, { status: 201 });
-    response.cookies.set({ ...getSessionCookieOptions(), value: token });
+    response.cookies.set({ ...getSessionCookieOptions(undefined, isHttpsRequest(request)), value: token });
     return response;
   } catch (err) {
     if (err instanceof DuplicateEmailError) {

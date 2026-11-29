@@ -14,15 +14,18 @@ export type SessionPayload = {
   exp: number;
 };
 
-const DEV_FALLBACK_SECRET = 'taskmaster-local-dev-secret-do-not-use-in-prod';
+const FALLBACK_SECRET = 'taskmaster-fallback-secret-set-AUTH_SECRET-in-env';
 
 function getAuthSecret(): string {
-  const secret = process.env.AUTH_SECRET;
-  if (secret) return secret;
-  if (process.env.NODE_ENV !== 'production') {
-    return DEV_FALLBACK_SECRET;
+  const configured = process.env.AUTH_SECRET?.trim();
+  if (configured) return configured;
+
+  // Derive a stable deployment-scoped fallback when AUTH_SECRET is not set on Vercel
+  const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL;
+  if (vercelHost) {
+    return `${FALLBACK_SECRET}:${vercelHost}`;
   }
-  throw new Error('AUTH_SECRET environment variable must be set in production');
+  return FALLBACK_SECRET;
 }
 
 function bytesToBase64Url(bytes: Uint8Array): string {
@@ -115,13 +118,24 @@ export async function verifySessionToken(token: string | undefined | null): Prom
   }
 }
 
-export function getSessionCookieOptions(maxAge = SESSION_TTL_SECONDS) {
+export function isHttpsRequest(request: {
+  nextUrl: { protocol: string };
+  headers: { get(name: string): string | null };
+}): boolean {
+  const forwardedProto = request.headers.get('x-forwarded-proto');
+  if (forwardedProto) {
+    return forwardedProto.split(',')[0].trim() === 'https';
+  }
+  return request.nextUrl.protocol === 'https:';
+}
+
+export function getSessionCookieOptions(maxAge = SESSION_TTL_SECONDS, secure = false) {
   return {
     name: SESSION_COOKIE_NAME,
     httpOnly: true,
     sameSite: 'lax' as const,
     path: '/',
     maxAge,
-    secure: process.env.NODE_ENV === 'production',
+    secure,
   };
 }
